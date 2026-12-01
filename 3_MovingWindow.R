@@ -75,7 +75,7 @@ for (j in 1:length(yearSED)){
   
   assign(list_name, result, envir = .GlobalEnv )
 }
-toc()#625.95 sec elapsed
+toc()#346.02 sec elapsed
 
 #for migratory dataset
 for (j in 1:length(yearMIG)){
@@ -122,7 +122,7 @@ straight_test
 #to speed up calculation:
 straight_runner_fast <- memoise(straight_runner)
 
-tic()#to figure out how long this takes
+tic()
 for (j in 1:length(yearSED)){
   list_name<-paste("StraightSed", yearSED[j], sep="")
   
@@ -134,9 +134,9 @@ for (j in 1:length(yearSED)){
   
   assign(list_name, result, envir = .GlobalEnv )
 }
-toc()#5691.3 sec elapsed
+toc()#2299.46 sec elapsed
 
-tic()#to figure out how long this takes
+tic()
 for (j in 1:length(yearMIG)){
   list_name<-paste("StraightMig", yearMIG[j], sep="")
   
@@ -148,7 +148,7 @@ for (j in 1:length(yearMIG)){
   
   assign(list_name, result, envir = .GlobalEnv )
 }
-toc()#1600.17 sec elapsed (4976.08 sec elapsed without memoise function)
+toc()#556.96 sec elapsed (4976.08 sec elapsed without memoise function)
 
 
 #Incorporate habitat data------
@@ -166,7 +166,7 @@ plot(SCANFI_crop)
 
 tic()
 SCANFI_proj<-project(SCANFI_crop, "EPSG:3978", method="near")#this takes a long time
-toc()#3776.21 sec elapsed
+toc()#2604.27 sec elapsed
 plot(SCANFI_proj)#make sure it worked
 crs(SCANFI_proj)
 
@@ -248,7 +248,7 @@ for(i in 1:length(hab_type)){
     assign(list_name, result, envir = .GlobalEnv )
   }
 }
-toc()#13926.87 sec elapsed
+toc()#17049.23 sec elapsed
 
 for(i in 1:length(hab_type)){
   for (j in 1:length(yearMIG)){
@@ -268,7 +268,7 @@ for(i in 1:length(hab_type)){
 
 #Distance from Hudson Bay Coast -----
 DistMap_HB<-rast("Datasets/Environment/DistMap_HB.tif")
-DistMap_HB_proj<-project(DistMap_HB, "EPSG:3978", method="near")
+DistMap_HB_proj<-project(DistMap_HB, "EPSG:3978")
 
 #make sure caribou points plot correctly on map
 plot(DistMap_HB_proj)
@@ -332,5 +332,101 @@ for (j in 1:length(yearMIG)){
   assign(list_name, result, envir = .GlobalEnv )
 }
 
+
+#NEW: Elevation ----
+#Quebec
+EleQ<-rast("Datasets/Environment/rasters_CAMRDEM (5)/output_be.tif")
+EleQ_proj<-project(EleQ, "EPSG:3978")
+EleQ_proj
+
+#Manitoba
+EleM<-rast("Datasets/Environment/rasters_CAMRDEM (1)/output_be.tif")
+EleM_proj<-project(EleM, "EPSG:3978")
+EleM_proj
+
+#raster template for Ontario
+EleTemp<-merge(EleQ_proj, EleM_proj)
+EleTemp
+
+#Ontario datasets
+EleO<-rast("Datasets/Environment/PDEM-North/Updated_PDEM_North_CGVD1928_Jul07.tif")
+EleO_proj<-project(EleO, EleTemp)
+EleO_proj
+
+#make sure caribou points plot correctly on map
+plot(EleO_proj)
+plot(EleQ_proj, add=T)
+plot(EleM_proj, add=T)
+
+MIG_track_df<-rbindlist(MIG_track_25hr)
+points(MIG_track_df[,1:2])
+
+SED_track_df<-rbindlist(SED_track_25hr)
+points(SED_track_df[,1:2], col="red")
+plot(SED_track_df[,1:2])
+
+#Combine the maps
+EleAll<-terra::merge(EleO_proj, EleM_proj, EleQ_proj)
+EleAll
+Ele_vis <- aggregate(EleAll, fact = 20, fun = "mean")#make it easier to plot
+Ele_vis
+plot(Ele_vis)
+
+#functions for extracting map data
+extract_dist_mean<-function(x,map){
+  a<-extract_covariates(x,map)
+  a<-as.data.frame(a)
+  a_mean<-mean(na.omit(a$Band_1))
+  return(a_mean)
+}
+
+test<-extract_dist_mean(x=SED_track_25hr[[8]], map=EleAll)
+
+spat_runner2<-function(x, dates, map){
+  runner(x,
+         k = "15 days",
+         lag=1,
+         idx = "single_date",
+         at=seq(as.Date(dates[1]), as.Date(dates[2]), by = "1 day"),
+         function(x) {extract_dist_mean(x, map)}
+  )
+}
+
+View(SED_track_25hr[[8]])
+Ele_test<-spat_runner2(x=SED_track_25hr[[8]], dates=c("2023-02-26", "2023-12-31"),
+                       map=EleAll)
+View(Ele_test)
+
+#Try running the function
+tic()
+for (j in 1:length(yearSED)){
+  list_name<-paste("ElevSed", yearSED[j], sep="")
+  
+  result<-apply_runner(fnct_name=spat_runner2_fast,  
+                       cari_list = SED_track_25hr,
+                       dates=as.character(daterange_dfSED[j,]), 
+                       map=EleAll)
+  result<-list.cbind(result)
+  result<-min_max_scale(result)
+  
+  assign(list_name, result, envir = .GlobalEnv )
+}
+toc()#3769.84 sec elapsed
+
+for (j in 1:length(yearMIG)){
+  list_name<-paste("ElevMig", yearMIG[j], sep="")
+  
+  result<-apply_runner(fnct_name=spat_runner2_fast, 
+                       cari_list = MIG_track_25hr,
+                       dates=as.character(daterange_dfMIG[j,]), 
+                       map=EleAll)
+  result<-list.cbind(result)
+  result<-min_max_scale(result)
+  
+  assign(list_name, result, envir = .GlobalEnv )
+}
+summary(ElevSed2020)#
+
+######
 save.image(file = "Seasons_workspace.RData")
 #########
