@@ -101,6 +101,8 @@ summary(List2023s$StraightSed2023[360:365,])#still some individuals with data at
 all_meanListSed<-all_meanListSed[-10] 
 all_meanListSed<-all_meanListSed[-5] 
 
+names(all_meanListSed)<-c("2009", "2010", "2011", "2012", "2019", "2020", "2021", "2022")
+
 #repeat for migratory
 daterange_dfMIG
 all_meanListMig<-list()
@@ -117,11 +119,13 @@ summary(all_meanListMig[[2]])#these data don't extend the entire ecological year
 View(List2019m$StraightMig2019)#Very few individuals extend entire eco year:
 #this causes issues with clustering later on, and may not be a justifiable sample size
 #so, I will exclude
-View(List2023m$StraightMig2023)
+View(List2023m$ElevMig2023)
 
 #exclude 2010 and 2019 due to sample size issues
 all_meanListMig<-all_meanListMig[-3] 
 all_meanListMig<-all_meanListMig[-2] 
+
+names(all_meanListMig)<-c("2009", "2020", "2021", "2022", "2023")
 
 #Create dataframe to calculate optimal number of clusters for each year
 GG_Sed<-matrix(NA, 8, 2)
@@ -147,9 +151,9 @@ GG_Mig[,2]<-c(2009, 2020, 2021, 2022, 2023)
 GG_Mig
 
 #mean cluster number for each ecotype
-mean(GG_Sed[,1])#4.375
-mean(GG_Mig[,1])#2.6
-mean(c(GG_Sed[,1], GG_Mig[,1]))#3.69
+mean(GG_Sed[,1])#3.875
+mean(GG_Mig[,1])#4.2
+mean(c(GG_Sed[,1], GG_Mig[,1]))#4
 #so I will use four for subsequent analyses
 
 ClusterNum<-4
